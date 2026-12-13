@@ -64,7 +64,7 @@ def send_voucher_email(to_email, voucher_number, order_id, payment_link):
     """
     msg.attach(MIMEText(html_content, "html", "utf-8"))
 
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=5) as server:
         server.login(SMTP_EMAIL, SMTP_PASSWORD)
         server.sendmail(SMTP_EMAIL, to_email, msg.as_string())
 
@@ -121,9 +121,20 @@ def send_confirmation_email(to_email, order_id, receipt_number, payment_method, 
     """
     msg.attach(MIMEText(html_content, "html", "utf-8"))
 
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=5) as server:
         server.login(SMTP_EMAIL, SMTP_PASSWORD)
         server.sendmail(SMTP_EMAIL, to_email, msg.as_string())
+```[cite: 2, 15]
+
+وفي داخل `@app.route("/admin", methods=["GET", "POST"])` استبدلي جزء إرسال الإيميل بهذا الشكل[cite: 2]:
+
+```python
+        try:
+            send_voucher_email(payer_email, voucher_number, order_id, generated_link)
+            message = f"تم إنشاء إذن الدفع ({voucher_number}) وإرسال الإيميل بنجاح إلى {payer_email}"
+        except Exception as e:
+            print("Voucher email error:", str(e))
+            message = f"تم إنشاء إذن الدفع ({voucher_number}) وحفظه بنجاح، لكن تعذر إرسال الإيميل من السيرفر حالياً."
 
 
 @app.route("/")
