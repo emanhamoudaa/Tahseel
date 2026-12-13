@@ -232,13 +232,12 @@ def admin_create_voucher():
         voucher_number = f"300000{random.randint(100000, 999999)}"
         order_id = str(random.randint(2080000, 2099999))
 
-        try:
+       try:
             send_voucher_email(payer_email, voucher_number, order_id, generated_link)
-            message = f"تم إنشاء إذن الدفع ({voucher_number}) وإرسال الإيميل بنجاح إلى {payer_email}"
+            message = f"تم إنشاء إذن الدفع ({voucher_number}) وحفظ المعاملة وإرسال الإيميل بنجاح إلى {payer_email}."
         except Exception as e:
             print("Voucher email error:", str(e))
-            message = f"تم إنشاء إذن الدفع ({voucher_number}) وحفظه بنجاح، لكن تعذر إرسال الإيميل من السيرفر حالياً."
-
+            message = f"تم إنشاء إذن الدفع ({voucher_number}) وحفظ المعاملة في قاعدة البيانات بنجاح. (ملاحظة: تعذر إرسال الإيميل تلقائياً من السيرفر حالياً، يمكنكِ مشاركة رابط الدفع مباشرة)."
 
         base_url = request.host_url.rstrip("/")
         generated_link = f"{base_url}/CustomerPortal/payment/payment?TP_BranchId=1&TP_Language=ar-AE&order_id={order_id}"
