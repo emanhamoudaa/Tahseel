@@ -170,12 +170,6 @@ def portal():
     except Exception as tpl_err:
         print("Portal template error:", str(tpl_err))
         return jsonify({"error": str(tpl_err)}), 500
-```[cite: 11]
-
-3. **لو لسه `Not Found` ظاهرة:**
-   * خذي الرابط الكامل اللي في شريط العنوان وقت ما تظهر `Not Found` (زي اللي شفناه في الصورة السابقة) وانسخيه هنا بالحرف عشان نشوف شكل المسار بالضبط[cite: 6].
-
-بعد ما تجرّبي بإذن دفع جديد وتحدّثي `portal()`، هل رابط الدفع فتح معاكِ وعرض بيانات المعاملة؟
 
 
 @app.route("/api/transaction/<order_id>", methods=["GET"])
