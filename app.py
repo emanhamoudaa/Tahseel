@@ -147,9 +147,13 @@ def send_confirmation_email(to_email, order_id, receipt_number, payment_method, 
 @app.route("/CustomerPortal/payment/services")
 @app.route("/CustomerPortal/payment/payment")
 @app.route("/CustomerPortal/payment/paymentresult")
+@app.route("/customerportal/payment/services")
+@app.route("/customerportal/payment/payment")
+@app.route("/customerportal/payment/paymentresult")
+@app.route("/payment")
 def portal():
     """عرض الواجهة الرئيسية أو تحميل بيانات معاملة محددة من الرابط"""
-    order_id = request.args.get("order_id") or request.args.get("TP_OrderId")
+    order_id = request.args.get("order_id") or request.args.get("TP_OrderId") or request.args.get("Order_Id")
     tx_data = None
 
     if order_id:
@@ -157,10 +161,21 @@ def portal():
             res = supabase.table("transactions").select("*").eq("order_id", str(order_id).strip()).execute()
             if res.data:
                 tx_data = res.data[0]
-        except Exception:
+        except Exception as db_err:
+            print("Portal db error:", str(db_err))
             tx_data = None
 
-    return render_template("index.html", tx_data=tx_data)
+    try:
+        return render_template("index.html", tx_data=tx_data)
+    except Exception as tpl_err:
+        print("Portal template error:", str(tpl_err))
+        return jsonify({"error": str(tpl_err)}), 500
+```[cite: 11]
+
+3. **لو لسه `Not Found` ظاهرة:**
+   * خذي الرابط الكامل اللي في شريط العنوان وقت ما تظهر `Not Found` (زي اللي شفناه في الصورة السابقة) وانسخيه هنا بالحرف عشان نشوف شكل المسار بالضبط[cite: 6].
+
+بعد ما تجرّبي بإذن دفع جديد وتحدّثي `portal()`، هل رابط الدفع فتح معاكِ وعرض بيانات المعاملة؟
 
 
 @app.route("/api/transaction/<order_id>", methods=["GET"])
