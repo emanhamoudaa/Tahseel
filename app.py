@@ -124,17 +124,6 @@ def send_confirmation_email(to_email, order_id, receipt_number, payment_method, 
     with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=5) as server:
         server.login(SMTP_EMAIL, SMTP_PASSWORD)
         server.sendmail(SMTP_EMAIL, to_email, msg.as_string())
-```[cite: 2, 15]
-
-وفي داخل `@app.route("/admin", methods=["GET", "POST"])` استبدلي جزء إرسال الإيميل بهذا الشكل[cite: 2]:
-
-```python
-        try:
-            send_voucher_email(payer_email, voucher_number, order_id, generated_link)
-            message = f"تم إنشاء إذن الدفع ({voucher_number}) وإرسال الإيميل بنجاح إلى {payer_email}"
-        except Exception as e:
-            print("Voucher email error:", str(e))
-            message = f"تم إنشاء إذن الدفع ({voucher_number}) وحفظه بنجاح، لكن تعذر إرسال الإيميل من السيرفر حالياً."
 
 
 @app.route("/")
@@ -244,28 +233,12 @@ def admin_create_voucher():
         order_id = str(random.randint(2080000, 2099999))
 
         try:
-            supabase.table("transactions").insert({
-                "voucher_number": voucher_number,
-                "order_id": order_id,
-                "payer_name": payer_name,
-                "payer_email": payer_email,
-                "service_name": service_name,
-                "amount": amount,
-                "tax": tax,
-                "total_amount": total_amount,
-                "status": "pending"
-            }).execute()
-        except Exception:
-            supabase.table("transactions").insert({
-                "order_id": order_id,
-                "payer_name": payer_name,
-                "payer_email": payer_email,
-                "service_name": service_name,
-                "amount": amount,
-                "tax": tax,
-                "total_amount": total_amount,
-                "status": "pending"
-            }).execute()
+            send_voucher_email(payer_email, voucher_number, order_id, generated_link)
+            message = f"تم إنشاء إذن الدفع ({voucher_number}) وإرسال الإيميل بنجاح إلى {payer_email}"
+        except Exception as e:
+            print("Voucher email error:", str(e))
+            message = f"تم إنشاء إذن الدفع ({voucher_number}) وحفظه بنجاح، لكن تعذر إرسال الإيميل من السيرفر حالياً."
+
 
         base_url = request.host_url.rstrip("/")
         generated_link = f"{base_url}/CustomerPortal/payment/payment?TP_BranchId=1&TP_Language=ar-AE&order_id={order_id}"
