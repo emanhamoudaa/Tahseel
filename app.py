@@ -21,18 +21,47 @@ SUPABASE_URL = os.environ.get("SUPABASE_URL", "YOUR_SUPABASE_URL")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "YOUR_SUPABASE_KEY")
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
-# إعدادات إرسال الإيميل (Gmail App Password)
+# إعدادات إرسال الإيميل (Resend API على Render + Gmail SMTP كبديل محلي)
+RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
+RESEND_FROM_EMAIL = os.environ.get("RESEND_FROM_EMAIL", "onboarding@resend.dev")
+
 SMTP_EMAIL = os.environ.get("SMTP_EMAIL", "your_email@gmail.com")
 SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "your_16_char_app_password")
 
 
+def send_email_via_provider(to_email, subject, html_content):
+    """إرسال الإيميل عبر Resend HTTPS API (يعمل على Render) أو SMTP محلياً"""
+    if RESEND_API_KEY:
+        resp = requests.post(
+            "https://api.resend.com/emails",
+            headers={
+                "Authorization": f"Bearer {RESEND_API_KEY}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "from": f"SEDD Payment <{RESEND_FROM_EMAIL}>",
+                "to": [to_email],
+                "subject": subject,
+                "html": html_content,
+            },
+            timeout=10,
+        )
+        resp.raise_for_status()
+        return
+
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=5) as server:
+        server.login(SMTP_EMAIL, SMTP_PASSWORD)
+        msg = MIMEMultipart("alternative")
+        msg["Subject"] = subject
+        msg["From"] = f"SEDD Payment <{SMTP_EMAIL}>"
+        msg["To"] = to_email
+        msg.attach(MIMEText(html_content, "html", "utf-8"))
+        server.sendmail(SMTP_EMAIL, to_email, msg.as_string())
+
+
 def send_voucher_email(to_email, voucher_number, order_id, payment_link):
     """إرسال إيميل إذن الدفع المطابق للتصميم"""
-    msg = MIMEMultipart("alternative")
-    msg["Subject"] = f"SEDD Payment Voucher - {voucher_number}"
-    msg["From"] = f"SEDD Payment <{SMTP_EMAIL}>"
-    msg["To"] = to_email
-
+    subject = f"SEDD Payment Voucher - {voucher_number}"
     html_content = f"""
     <!DOCTYPE html>
     <html lang="ar" dir="rtl">
@@ -62,11 +91,7 @@ def send_voucher_email(to_email, voucher_number, order_id, payment_link):
     </body>
     </html>
     """
-    msg.attach(MIMEText(html_content, "html", "utf-8"))
-
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=5) as server:
-        server.login(SMTP_EMAIL, SMTP_PASSWORD)
-        server.sendmail(SMTP_EMAIL, to_email, msg.as_string())
+    send_email_via_provider(to_email, subject, html_content)
 
 
 def send_confirmation_email(to_email, order_id, receipt_number, payment_method, total_amount, payer_name=""):
@@ -74,11 +99,7 @@ def send_confirmation_email(to_email, order_id, receipt_number, payment_method, 
     if not to_email:
         return
 
-    msg = MIMEMultipart("alternative")
-    msg["Subject"] = f"تأكيد الدفع - إيصال رقم {receipt_number}"
-    msg["From"] = f"SEDD Payment <{SMTP_EMAIL}>"
-    msg["To"] = to_email
-
+    subject = f"تأكيد الدفع - إيصال رقم {receipt_number}"
     amount_text = f"{total_amount} درهم" if total_amount is not None else "تم السداد"
 
     html_content = f"""
@@ -119,11 +140,7 @@ def send_confirmation_email(to_email, order_id, receipt_number, payment_method, 
     </body>
     </html>
     """
-    msg.attach(MIMEText(html_content, "html", "utf-8"))
-
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=5) as server:
-        server.login(SMTP_EMAIL, SMTP_PASSWORD)
-        server.sendmail(SMTP_EMAIL, to_email, msg.as_string())
+    send_email_via_provider(to_email, subject, html_content)
 
 
 @app.route("/")
@@ -215,6 +232,7 @@ def complete_payment():
         print("Complete payment error:", str(e))
         return jsonify({"success": False, "error": str(e)}), 500
 
+
 @app.route("/admin", methods=["GET", "POST"])
 def admin_create_voucher():
     """لوحة لإصدار إذن دفع جديد وإرسال الإيميل مع جدول متابعة المعاملات"""
@@ -232,21 +250,30 @@ def admin_create_voucher():
         voucher_number = f"300000{random.randint(100000, 999999)}"
         order_id = str(random.randint(2080000, 2099999))
 
-       try:
+        base_url = (os.environ.get("PUBLIC_BASE_URL") or request.host_url).rstrip("/")
+        generated_link = f"{base_url}/CustomerPortal/payment/payment?TP_BranchId=1&TP_Language=ar-AE&order_id={order_id}"
+
+        try:
+            supabase.table("transactions").insert({
+                "order_id": order_id,
+                "voucher_number": voucher_number,
+                "payer_name": payer_name,
+                "payer_email": payer_email,
+                "service_name": service_name,
+                "amount": amount,
+                "tax": tax,
+                "total_amount": total_amount,
+                "status": "pending",
+            }).execute()
+        except Exception as db_err:
+            print("Supabase insert error:", str(db_err))
+
+        try:
             send_voucher_email(payer_email, voucher_number, order_id, generated_link)
             message = f"تم إنشاء إذن الدفع ({voucher_number}) وحفظ المعاملة وإرسال الإيميل بنجاح إلى {payer_email}."
         except Exception as e:
             print("Voucher email error:", str(e))
             message = f"تم إنشاء إذن الدفع ({voucher_number}) وحفظ المعاملة في قاعدة البيانات بنجاح. (ملاحظة: تعذر إرسال الإيميل تلقائياً من السيرفر حالياً، يمكنكِ مشاركة رابط الدفع مباشرة)."
-
-        base_url = request.host_url.rstrip("/")
-        generated_link = f"{base_url}/CustomerPortal/payment/payment?TP_BranchId=1&TP_Language=ar-AE&order_id={order_id}"
-
-        try:
-            send_voucher_email(payer_email, voucher_number, order_id, generated_link)
-            message = f"تم إنشاء إذن الدفع ({voucher_number}) وإرسال الإيميل بنجاح إلى {payer_email}"
-        except Exception as e:
-            message = f"تم حفظ المعاملة في قاعدة البيانات، لكن تعذر إرسال الإيميل: {str(e)}"
 
     transactions_list = []
     try:
@@ -358,10 +385,6 @@ def admin_create_voucher():
     </body>
     </html>
     """
-
-
-
-
 
 
 PAYPAL_CLIENT_ID = os.environ.get("PAYPAL_CLIENT_ID", "")
@@ -651,4 +674,3 @@ def crypto_ipn_webhook():
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)
-    
