@@ -21,33 +21,35 @@ SUPABASE_URL = os.environ.get("SUPABASE_URL", "YOUR_SUPABASE_URL")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "YOUR_SUPABASE_KEY")
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
-# إعدادات إرسال الإيميل (Mailjet HTTPS API على Render + Gmail SMTP كبديل محلي)
-MJ_API_KEY = os.environ.get("MJ_API_KEY", "")
-MJ_API_SECRET = os.environ.get("MJ_API_SECRET", "") or MJ_API_KEY
-MJ_FROM_EMAIL = os.environ.get("MJ_FROM_EMAIL", "")
+# إعدادات إرسال الإيميل (MailerSend HTTPS API على Render + Gmail SMTP كبديل محلي)
+MAILERSEND_API_KEY = os.environ.get("MAILERSEND_API_KEY", "").strip()
+MAILERSEND_FROM_EMAIL = os.environ.get("MAILERSEND_FROM_EMAIL", "").strip()
 
-SMTP_EMAIL = os.environ.get("SMTP_EMAIL", "your_email@gmail.com")
-SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "your_16_char_app_password")
+SMTP_EMAIL = os.environ.get("SMTP_EMAIL", "your_email@gmail.com").strip()
+SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "your_16_char_app_password").strip()
 
 
 def send_email_via_provider(to_email, subject, html_content):
-    """إرسال الإيميل عبر Mailjet HTTPS API (يعمل على Render) أو SMTP محلياً"""
-    if MJ_API_KEY and MJ_FROM_EMAIL:
+    """إرسال الإيميل عبر MailerSend HTTPS API (يعمل على Render) أو SMTP محلياً"""
+    if MAILERSEND_API_KEY and MAILERSEND_FROM_EMAIL:
         resp = requests.post(
-            "https://api.mailjet.com/v3.1/send",
-            auth=(MJ_API_KEY, MJ_API_SECRET),
+            "https://api.mailersend.com/v1/email",
+            headers={
+                "Authorization": f"Bearer {MAILERSEND_API_KEY}",
+                "Content-Type": "application/json",
+            },
             json={
-                "Messages": [
+                "from": {
+                    "email": MAILERSEND_FROM_EMAIL,
+                    "name": "SEDD Payment",
+                },
+                "to": [
                     {
-                        "From": {
-                            "Email": MJ_FROM_EMAIL,
-                            "Name": "SEDD Payment",
-                        },
-                        "To": [{"Email": to_email}],
-                        "Subject": subject,
-                        "HTMLPart": html_content,
+                        "email": to_email,
                     }
-                ]
+                ],
+                "subject": subject,
+                "html": html_content,
             },
             timeout=15,
         )
