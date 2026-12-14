@@ -21,30 +21,35 @@ SUPABASE_URL = os.environ.get("SUPABASE_URL", "YOUR_SUPABASE_URL")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "YOUR_SUPABASE_KEY")
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
-# إعدادات إرسال الإيميل (Resend API على Render + Gmail SMTP كبديل محلي)
-RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
-RESEND_FROM_EMAIL = os.environ.get("RESEND_FROM_EMAIL", "onboarding@resend.dev")
+# إعدادات إرسال الإيميل (Mailjet HTTPS API على Render + Gmail SMTP كبديل محلي)
+MJ_API_KEY = os.environ.get("MJ_API_KEY", "")
+MJ_API_SECRET = os.environ.get("MJ_API_SECRET", "") or MJ_API_KEY
+MJ_FROM_EMAIL = os.environ.get("MJ_FROM_EMAIL", "")
 
 SMTP_EMAIL = os.environ.get("SMTP_EMAIL", "your_email@gmail.com")
 SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "your_16_char_app_password")
 
 
 def send_email_via_provider(to_email, subject, html_content):
-    """إرسال الإيميل عبر Resend HTTPS API (يعمل على Render) أو SMTP محلياً"""
-    if RESEND_API_KEY:
+    """إرسال الإيميل عبر Mailjet HTTPS API (يعمل على Render) أو SMTP محلياً"""
+    if MJ_API_KEY and MJ_FROM_EMAIL:
         resp = requests.post(
-            "https://api.resend.com/emails",
-            headers={
-                "Authorization": f"Bearer {RESEND_API_KEY}",
-                "Content-Type": "application/json",
-            },
+            "https://api.mailjet.com/v3.1/send",
+            auth=(MJ_API_KEY, MJ_API_SECRET),
             json={
-                "from": f"SEDD Payment <{RESEND_FROM_EMAIL}>",
-                "to": [to_email],
-                "subject": subject,
-                "html": html_content,
+                "Messages": [
+                    {
+                        "From": {
+                            "Email": MJ_FROM_EMAIL,
+                            "Name": "SEDD Payment",
+                        },
+                        "To": [{"Email": to_email}],
+                        "Subject": subject,
+                        "HTMLPart": html_content,
+                    }
+                ]
             },
-            timeout=10,
+            timeout=15,
         )
         resp.raise_for_status()
         return
@@ -632,7 +637,9 @@ def crypto_ipn_webhook():
     signature = request.headers.get("x-nowpayments-sig", "")
     payload = request.get_json(silent=True) or {}
 
-    if NOWPAYMENTS_IPN_SECRET and signature:
+    if NOWPAYMENTS_IPN_SECRET:
+        if not signature:
+            return jsonify({"success": False, "error": "Missing IPN signature"}), 401
         sorted_payload = json.dumps(payload, separators=(",", ":"), sort_keys=True)
         expected_sig = hmac.new(
             NOWPAYMENTS_IPN_SECRET.encode("utf-8"),
