@@ -5,6 +5,8 @@ import requests
 import hmac
 import hashlib
 import json
+import socket
+import urllib3.util.connection as urllib3_cn
 from datetime import datetime
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -13,6 +15,12 @@ from supabase import create_client, Client
 from dotenv import load_dotenv
 
 load_dotenv()
+
+def allowed_gai_family():
+    """إجبار الاتصالات الصادرة على استخدام IPv4 لتفادي مشاكل IPv6 Network is unreachable"""
+    return socket.AF_INET
+
+urllib3_cn.allowed_gai_family = allowed_gai_family
 
 app = Flask(__name__)
 
